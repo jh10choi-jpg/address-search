@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>설치지역 주소검색</title>
+  <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: #f4f6fa;
+      color: #222;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 520px;
+      text-align: center;
+    }
+    h1 {
+      font-size: 28px;
+      font-weight: 800;
+      margin: 0 0 10px;
+      line-height: 1.3;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: #666;
+      margin-bottom: 24px;
+    }
+    .search-box {
+      background: #fff;
+      padding: 18px;
+      border-radius: 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+      display: flex;
+      gap: 10px;
+    }
+    .search-box input {
+      flex: 1;
+      padding: 12px 14px;
+      border: 1px solid #d9dee8;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+      background-color: #fafbfc;
+    }
+    .search-box button {
+      padding: 12px 20px;
+      background-color: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.2s;
+    }
+    .search-box button:hover {
+      background-color: #1d4ed8;
+    }
+    .notice {
+      font-size: 12px;
+      color: #e11d48;
+      margin-top: 14px;
+    }
+    .result-card {
+      margin-top: 22px;
+      background: #fff;
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+      display: none;
+      text-align: left;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+    .badge-A { background-color: #c29b6d; } /* A지역: 골드/브라운 */
+    .badge-B { background-color: #7ca34b; } /* B지역: 그린 */
+    .badge-C { background-color: #d16d82; } /* C지역: 핑크/로즈 */
+    .badge-N { background-color: #64748b; } /* 별도문의/불가 */
+    .result-addr {
+      font-size: 14px;
+      color: #444;
+      margin: 0 0 6px;
+    }
+    .result-desc {
+      font-size: 13px;
+      color: #666;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>글로벌마케트<br>설치지역 주소검색</h1>
+    <p class="subtitle">주소를 검색하시면 설치구분(A/B/C지역)을 확인하실 수 있습니다.</p>
+
+    <div class="search-box">
+      <input type="text" id="addressInput" placeholder="주소검색 버튼을 눌러주세요" readonly onclick="openAddressSearch()" />
+      <button type="button" onclick="openAddressSearch()">주소검색</button>
+    </div>
+
+    <div id="resultCard" class="result-card">
+      <div id="regionBadge" class="badge"></div>
+      <p id="resultAddr" class="result-addr"></p>
+      <p id="resultDesc" class="result-desc"></p>
+    </div>
+
+    <p class="notice">*주소정보는 저장되지 않습니다.</p>
+  </div>
+
+  <script>
+    function openAddressSearch() {
+      new daum.Postcode({
+        oncomplete: function (data) {
+          // 도로명 주소 우선, 없으면 지번 주소
+          const fullAddr = data.roadAddress || data.jibunAddress;
+          document.getElementById('addressInput').value = fullAddr;
+
+          const sido = data.sido || '';         // 예: 서울, 경기, 부산, 인천 등
+          const sigungu = data.sigungu || '';   // 예: 강서구, 용인시 처인구, 김포시 등
+          const bname = data.bname || '';       // 법정동/리 이름 (동/읍/면 판별용)
+          const jibun = data.jibunAddress || data.autoJibunAddress || '';
+          const road = data.roadAddress || '';
+
+          const result = classifyRegion(sido, sigungu, bname, road, jibun);
+
+          const card = document.getElementById('resultCard');
+          const badge = document.getElementById('regionBadge');
+          const addrEl = document.getElementById('resultAddr');
+          const descEl = document.getElementById('resultDesc');
+
+          badge.className = 'badge ' + result.className;
+          badge.textContent = result.label;
+          addrEl.textContent = '검색 주소: ' + fullAddr;
+          descEl.textContent = result.desc;
+          card.style.display = 'block';
+        }
+      }).open();
+    }
+
+    function classifyRegion(sido, sigungu, bname, road, jibun) {
+      const combined = `${sido} ${sigungu} ${bname} ${road} ${jibun}`;
+
+      // 1. 서울 (전지역 A지역)
+      if (sido.includes('서울')) {
+        return { label: 'A지역', className: 'badge-A', desc: '서울 전지역 (A지역 설치 가능)' };
+      }
+
+      // 2. 광역시 및 세종
+      if (sido.includes('부산')) {
+        if (sigungu.includes('기장군') || sigungu.includes('영도구')) {
+          return { label: 'B지역', className: 'badge-B', desc: '부산(기장군·영도구) - B지역' };
+        }
+        return { label: 'A지역', className: 'badge-A', desc: '부산(기장군·영도구 제외) - A지역' };
+      }
+      if (sido.includes('인천')) {
+        if (['서해구', '중구', '동구', '연수구'].some(g => sigungu.includes(g))) {
+          return { label: 'B지역', className: 'badge-B', desc: '인천(서해구·중구·동구·연수구) - B지역' };
+        }
+        return { label: 'A지역', className: 'badge-A', desc: '인천(일부 제외) - A지역' };
+      }
+      if (sido.includes('울산')) {
+        if (sigungu.includes('울주군')) {
+          return { label: 'B지역', className: 'badge-B', desc: '울산(울주군) - B지역' };
+        }
+        return { label: 'A지역', className: 'badge-A', desc: '울산(울주군 제외) - A지역' };
+      }
+      if (sido.includes('대구')) {
+        if (sigungu.includes('달성군')) {
+          return { label: 'B지역', className: 'badge-B', desc: '대구(달성군) - B지역' };
+        }
+        return { label: 'A지역', className: 'badge-A', desc: '대구(달성군 제외) - A지역' };
+      }
+      if (sido.includes('대전')) {
+        return { label: 'A지역', className: 'badge-A', desc: '대전 - A지역' };
+      }
+      if (sido.includes('광주')) {
+        return { label: 'B지역', className: 'badge-B', desc: '광주광역시 - B지역' };
+      }
+      if (sido.includes('세종')) {
+        return { label: 'B지역', className: 'badge-B', desc: '세종 - B지역' };
+      }
+
+      // 3. 경기도
+      if (sido.includes('경기')) {
+        // 김포: 동 단위(A), 읍/면 단위(B)
+        if (sigungu.includes('김포')) {
+          if (bname.endsWith('읍') || bname.endsWith('면') || combined.includes('읍 ') || combined.includes('면 ')) {
+            return { label: 'B지역', className: 'badge-B', desc: '김포(읍/면 단위) - B지역' };
+          }
+          return { label: 'A지역', className: 'badge-A', desc: '김포(동 단위) - A지역' };
+        }
+        // 남양주: 동 단위(A), 읍/면 단위(B)
+        if (sigungu.includes('남양주')) {
+          if (bname.endsWith('읍') || bname.endsWith('면') || combined.includes('읍 ') || combined.includes('면 ')) {
+            return { label: 'B지역', className: 'badge-B', desc: '남양주(읍/면 단위) - B지역' };
+          }
+          return { label: 'A지역', className: 'badge-A', desc: '남양주(동 단위) - A지역' };
+        }
+        // 용인: 처인구 제외(A), 처인구(B)
+        if (sigungu.includes('용인')) {
+          if (sigungu.includes('처인구')) {
+            return { label: 'B지역', className: 'badge-B', desc: '용인(처인구) - B지역' };
+          }
+          return { label: 'A지역', className: 'badge-A', desc: '용인(처인구 제외) - A지역' };
+        }
+        // 화성: 동탄·병점(B)
+        if (sigungu.includes('화성')) {
+          if (combined.includes('동탄') || combined.includes('병점')) {
+            return { label: 'B지역', className: 'badge-B', desc: '화성(동탄·병점) - B지역' };
+          }
+          return { label: 'N', className: 'badge-N', desc: '화성(동탄·병점 외 지역)은 별도 문의 바랍니다.' };
+        }
+        // 경기 광주: 시내권(B) / 시내권 외(C) - 세부 동/읍 기준으로 판별
+        if (sigungu.includes('광주시')) {
+          if (bname.endsWith('동')) {
+            return { label: 'B지역', className: 'badge-B', desc: '경기 광주(시내권) - B지역' };
+          }
+          return { label: 'C지역', className: 'badge-C', desc: '경기 광주(시내권 외) - C지역' };
+        }
+        // 파주: 금촌 이남(C) - 필요 시 세부 동/읍 조건 추가 가능
+        if (sigungu.includes('파주')) {
+          return { label: 'C지역', className: 'badge-C', desc: '파주(금촌 이남) - C지역 (세부 위치 별도 확인)' };
+        }
+
+        const ggA = ['고양', '과천', '광명', '구리', '군포', '부천', '성남', '수원', '의왕', '하남', '시흥', '안양', '의정부'];
+        if (ggA.some(city => sigungu.includes(city))) {
+          return { label: 'A지역', className: 'badge-A', desc: `경기도 ${sigungu} - A지역` };
+        }
+
+        const ggB = ['안산', '오산', '평택'];
+        if (ggB.some(city => sigungu.includes(city))) {
+          return { label: 'B지역', className: 'badge-B', desc: `경기도 ${sigungu} - B지역` };
+        }
+
+        const ggC = ['안성', '양주'];
+        if (ggC.some(city => sigungu.includes(city))) {
+          return { label: 'C지역', className: 'badge-C', desc: `경기도 ${sigungu} - C지역` };
+        }
+      }
+
+      // 4. 경상도
+      if (sido.includes('경북') || sido.includes('경남') || sido.includes('경상')) {
+        const gsA = ['경주', '김해', '양산', '창원', '포항'];
+        const gsB = ['경산', '구미', '고성', '사천', '의령', '진주', '통영', '함안'];
+        const gsC = ['김천', '밀양', '문경', '안동', '칠곡'];
+
+        if (gsA.some(city => sigungu.includes(city))) return { label: 'A지역', className: 'badge-A', desc: `경상도 ${sigungu} - A지역` };
+        if (gsB.some(city => sigungu.includes(city))) return { label: 'B지역', className: 'badge-B', desc: `경상도 ${sigungu} - B지역` };
+        if (gsC.some(city => sigungu.includes(city))) return { label: 'C지역', className: 'badge-C', desc: `경상도 ${sigungu} - C지역` };
+      }
+
+      // 5. 전라도
+      if (sido.includes('전북') || sido.includes('전남') || sido.includes('전라')) {
+        const jlB = ['군산', '순천', '익산', '전주'];
+        const jlC = ['광양', '나주', '여수'];
+
+        if (jlB.some(city => sigungu.includes(city))) return { label: 'B지역', className: 'badge-B', desc: `전라도 ${sigungu} - B지역` };
+        if (jlC.some(city => sigungu.includes(city))) return { label: 'C지역', className: 'badge-C', desc: `전라도 ${sigungu} - C지역` };
+      }
+
+      // 6. 충청도
+      if (sido.includes('충북') || sido.includes('충남') || sido.includes('충청')) {
+        const ccA = ['천안'];
+        const ccB = ['계룡', '공주', '세종', '아산', '청주', '충주'];
+        const ccC = ['논산', '서산'];
+
+        if (ccA.some(city => sigungu.includes(city))) return { label: 'A지역', className: 'badge-A', desc: `충청도 ${sigungu} - A지역` };
+        if (ccB.some(city => sigungu.includes(city))) return { label: 'B지역', className: 'badge-B', desc: `충청도 ${sigungu} - B지역` };
+        if (ccC.some(city => sigungu.includes(city))) return { label: 'C지역', className: 'badge-C', desc: `충청도 ${sigungu} - C지역` };
+      }
+
+      // 7. 강원도
+      if (sido.includes('강원')) {
+        const gwB = ['원주', '춘천'];
+        if (gwB.some(city => sigungu.includes(city))) return { label: 'B지역', className: 'badge-B', desc: `강원도 ${sigungu} - B지역` };
+      }
+
+      // 그 외 지역
+      return {
+        label: '설치 불가 / 별도 문의',
+        className: 'badge-N',
+        desc: '입력하신 주소는 기본 설치지역(A/B/C) 외 지역입니다. 고객센터로 문의해 주세요.'
+      };
+    }
+  </script>
+</body>
+</html>
